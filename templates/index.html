@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>XAI Disease Prediction</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Loading Overlay -->
+    <div class="loader-overlay" id="loader">
+        <div class="spinner"></div>
+        <p>AI is running prediction and generating XAI models...</p>
+    </div>
+
+    <div class="container">
+        <button class="theme-toggle" id="themeToggle" type="button" class="no-print">🌓 Toggle Theme</button>
+        <div class="card">
+            <div class="header">
+                <h1>Disease Prediction AI</h1>
+                <p>Explainable AI with SHAP & LIME</p>
+                <a href="/metrics" class="metrics-link no-print">📊 View Model Metrics Dashboard</a>
+            </div>
+            
+            {% if error %}
+            <div class="error-box no-print">
+                <p>{{ error }}</p>
+            </div>
+            {% endif %}
+
+            <div class="main-content">
+                <!-- Form Section -->
+                <div class="form-section no-print">
+                    <form action="/predict" method="POST" onsubmit="document.getElementById('loader').style.display='flex'">
+                        <div class="input-grid">
+                            <div class="input-group" title="Number of times pregnant (0-20)">
+                                <label for="pregnancies">Pregnancies ℹ️</label>
+                                <input type="number" id="pregnancies" name="pregnancies" min="0" max="20" required 
+                                       value="{{ input_data['Pregnancies'] if input_data else '0' }}">
+                            </div>
+                            <div class="input-group" title="Plasma glucose concentration (mg/dL)">
+                                <label for="glucose">Glucose ℹ️</label>
+                                <input type="number" id="glucose" name="glucose" min="0" max="300" required
+                                       value="{{ input_data['Glucose'] if input_data else '120' }}">
+                            </div>
+                            <div class="input-group" title="Diastolic blood pressure (mm Hg)">
+                                <label for="blood_pressure">Blood Pressure ℹ️</label>
+                                <input type="number" id="blood_pressure" name="blood_pressure" min="0" max="200" required
+                                       value="{{ input_data['BloodPressure'] if input_data else '70' }}">
+                            </div>
+                            <div class="input-group" title="Triceps skin fold thickness (mm)">
+                                <label for="skin_thickness">Skin Thickness ℹ️</label>
+                                <input type="number" id="skin_thickness" name="skin_thickness" min="0" max="100" required
+                                       value="{{ input_data['SkinThickness'] if input_data else '20' }}">
+                            </div>
+                            <div class="input-group" title="2-Hour serum insulin (mu U/ml)">
+                                <label for="insulin">Insulin ℹ️</label>
+                                <input type="number" id="insulin" name="insulin" min="0" max="1000" required
+                                       value="{{ input_data['Insulin'] if input_data else '80' }}">
+                            </div>
+                            <div class="input-group" title="Body mass index (weight in kg/(height in m)^2)">
+                                <label for="bmi">BMI ℹ️</label>
+                                <input type="number" id="bmi" name="bmi" min="0" max="100" step="0.1" required
+                                       value="{{ input_data['BMI'] if input_data else '25.0' }}">
+                            </div>
+                            <div class="input-group" title="Diabetes pedigree function (likelihood based on family history)">
+                                <label for="dpf">Diabetes Pedigree Function ℹ️</label>
+                                <input type="number" id="dpf" name="dpf" min="0" max="3" step="0.001" required
+                                       value="{{ input_data['DiabetesPedigreeFunction'] if input_data else '0.500' }}">
+                            </div>
+                            <div class="input-group" title="Age (years)">
+                                <label for="age">Age ℹ️</label>
+                                <input type="number" id="age" name="age" min="0" max="120" required
+                                       value="{{ input_data['Age'] if input_data else '33' }}">
+                            </div>
+                        </div>
+                        <button type="submit" class="submit-btn" id="predictBtn">
+                            Predict & Explain
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Results Section -->
+                {% if result %}
+                <div class="results-section">
+                    <div class="action-buttons no-print" style="display:flex; justify-content:flex-end; margin-bottom: 1rem;">
+                        <button type="button" class="submit-btn print-btn" onclick="window.print()" style="width:auto; padding:0.5rem 1rem; font-size: 0.9rem;">🖨️ Export PDF Report</button>
+                    </div>
+
+                    <div class="prediction-card {% if result == 'Diabetic' %}danger{% else %}safe{% endif %}">
+                        <h2>Prediction Result</h2>
+                        <h3 class="result-text">{{ result }}</h3>
+                        <p>Confidence: <strong>{{ probability }}%</strong></p>
+                    </div>
+
+                    <div class="explanation-container">
+                        <div class="xai-box shap-box">
+                            <h3>SHAP Explanation</h3>
+                            <p class="xai-desc">Visualizes how much each feature contributed to push the model output from the base value to the final prediction.</p>
+                            <div class="shap-img-container">
+                                <img src="{{ url_for('static', filename=shap_plot) }}?t={{ range(1, 100000) | random }}" alt="SHAP Plot" class="shap-img">
+                            </div>
+                        </div>
+
+                        <div class="xai-box lime-box">
+                            <h3>LIME Explanation</h3>
+                            <p class="xai-desc">Local feature contributions for this specific prediction instance.</p>
+                            <div class="lime-table-container">
+                                <table class="lime-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Feature Condition</th>
+                                            <th>Weight</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for feature, weight in lime_exp %}
+                                        <tr>
+                                            <td>{{ feature }}</td>
+                                            <td class="{% if weight > 0 %}pos-weight{% else %}neg-weight{% endif %}">
+                                                {{ "%.4f"|format(weight) }}
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const themeToggle = document.getElementById('themeToggle');
+        
+        // Initialize theme on load
+        const initTheme = () => {
+            const savedTheme = localStorage.getItem('theme');
+            if (savedTheme) {
+                document.documentElement.setAttribute('data-theme', savedTheme);
+                return savedTheme;
+            }
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                return 'dark';
+            }
+            return 'light'; // default
+        };
+
+        const activeTheme = initTheme();
+        themeToggle.innerText = activeTheme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+
+        // Listen for toggle click
+        themeToggle.addEventListener('click', () => {
+            let currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+            let newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+            
+            document.documentElement.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+            themeToggle.innerText = newTheme === 'dark' ? '☀️ Light Mode' : '🌙 Dark Mode';
+        });
+    </script>
+</body>
+</html>
